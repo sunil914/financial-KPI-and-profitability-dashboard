@@ -100,6 +100,12 @@ EXPECTED_RECONCILIATIONS = {
     "v_segment_discount_performance": ("records", "net_sales", "profit"),
 }
 AGGREGATE_ROUNDING_TOLERANCE = 0.015
+PROFIT_MARGIN_VIEWS = (
+    "v_monthly_performance",
+    "v_product_performance",
+    "v_country_performance",
+    "v_segment_discount_performance",
+)
 
 EXPECTED_DIMENSION_DOMAINS = {
     "v_monthly_performance": {
@@ -194,6 +200,32 @@ def validate_dimension_domains(connection: sqlite3.Connection) -> None:
                 )
 
 
+def validate_profit_margin_contracts(
+    connection: sqlite3.Connection,
+) -> None:
+    """Recalculate every exported group margin from its additive measures."""
+    for view in PROFIT_MARGIN_VIEWS:
+        invalid_rows = connection.execute(
+            f"""
+            SELECT COUNT(*)
+            FROM "{view}"
+            WHERE net_sales IS NULL
+                OR net_sales = 0
+                OR profit IS NULL
+                OR profit_margin_pct IS NULL
+                OR ABS(
+                    profit_margin_pct
+                    - ROUND(100.0 * profit / net_sales, 2)
+                ) > 0.005
+            """
+        ).fetchone()[0]
+        if invalid_rows:
+            raise ValueError(
+                f"{view} contains {invalid_rows} rows whose profit margin "
+                "does not reconcile to profit / net sales."
+            )
+
+
 def validate_database(connection: sqlite3.Connection) -> None:
     """Fail before export if integrity, views or documented KPIs drift."""
     integrity = connection.execute("PRAGMA quick_check").fetchone()[0]
@@ -221,6 +253,7 @@ def validate_database(connection: sqlite3.Connection) -> None:
 
     validate_export_grains(connection)
     validate_dimension_domains(connection)
+    validate_profit_margin_contracts(connection)
 
     row = connection.execute("SELECT * FROM v_project_kpis").fetchone()
     if row is None:
@@ -342,7 +375,8 @@ def main() -> None:
             print(
                 "Validation passed: SQLite integrity, six required views, "
                 "six export column and grain contracts, seven dimension-domain "
-                "contracts, four aggregate reconciliations, seven KPIs and 58 loss records."
+                "contracts, four profit-margin contracts, four aggregate reconciliations, "
+                "seven KPIs and 58 loss records."
             )
             return
 
