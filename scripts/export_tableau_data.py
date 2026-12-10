@@ -27,6 +27,11 @@ EXPORTS = (
         "ORDER BY date, country, segment, product, discount_band",
     ),
 )
+EXPECTED_LOSS_TOTALS = {
+    "net_sales": 11_644_478.75,
+    "profit": -777_321.25,
+}
+
 EXPECTED_KPIS = {
     "records": 700,
     "units_sold": 1_125_806.0,
@@ -91,6 +96,13 @@ EXPECTED_UNIQUE_GRAINS = {
     "v_product_performance": ("product",),
     "v_country_performance": ("country",),
     "v_segment_discount_performance": ("segment", "discount_band"),
+    "v_loss_exceptions": (
+        "date",
+        "country",
+        "segment",
+        "product",
+        "discount_band",
+    ),
 }
 
 EXPECTED_RECONCILIATIONS = {
@@ -321,6 +333,28 @@ def validate_database(connection: sqlite3.Connection) -> None:
             f"expected {EXPECTED_KPIS['loss_making_records']}, got {loss_rows}"
         )
 
+    loss_totals = dict(
+        connection.execute(
+            "SELECT SUM(net_sales) AS net_sales, SUM(profit) AS profit "
+            "FROM v_loss_exceptions"
+        ).fetchone()
+    )
+    loss_failures = [
+        f"{measure}: expected {expected}, got {loss_totals[measure]}"
+        for measure, expected in EXPECTED_LOSS_TOTALS.items()
+        if not math.isclose(
+            loss_totals[measure],
+            expected,
+            rel_tol=0,
+            abs_tol=AGGREGATE_ROUNDING_TOLERANCE,
+        )
+    ]
+    if loss_failures:
+        raise ValueError(
+            "v_loss_exceptions total reconciliation failed:\n- "
+            + "\n- ".join(loss_failures)
+        )
+
 
 def export_view(
     connection: sqlite3.Connection,
@@ -376,7 +410,8 @@ def main() -> None:
                 "Validation passed: SQLite integrity, six required views, "
                 "six export column and grain contracts, seven dimension-domain "
                 "contracts, four profit-margin contracts, four aggregate reconciliations, "
-                "seven KPIs and 58 loss records."
+                "seven KPIs, and 58 unique loss records with reconciled "
+                "net sales and profit."
             )
             return
 
