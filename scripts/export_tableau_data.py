@@ -146,6 +146,25 @@ EXPECTED_DIMENSION_DOMAINS = {
         "discount_band": {"High", "Low", "Medium", "None"},
     },
 }
+EXPECTED_COMPOSITE_GRAINS = {
+    "v_monthly_performance": (
+        ("year", "month_number"),
+        {(2013, month) for month in range(9, 13)}
+        | {(2014, month) for month in range(1, 13)},
+    ),
+    "v_segment_discount_performance": (
+        ("segment", "discount_band"),
+        {
+            (segment, discount_band)
+            for segment in EXPECTED_DIMENSION_DOMAINS[
+                "v_segment_discount_performance"
+            ]["segment"]
+            for discount_band in EXPECTED_DIMENSION_DOMAINS[
+                "v_segment_discount_performance"
+            ]["discount_band"]
+        },
+    ),
+}
 
 
 def validate_export_grains(connection: sqlite3.Connection) -> None:
@@ -212,6 +231,26 @@ def validate_dimension_domains(connection: sqlite3.Connection) -> None:
                 )
 
 
+def validate_composite_grains(connection: sqlite3.Connection) -> None:
+    """Require every documented multi-column Tableau grain combination."""
+    for view, (fields, expected_values) in EXPECTED_COMPOSITE_GRAINS.items():
+        columns = ", ".join(f'"{field}"' for field in fields)
+        actual_values = {
+            tuple(row)
+            for row in connection.execute(
+                f'SELECT {columns} FROM "{view}"'
+            )
+        }
+        if actual_values != expected_values:
+            missing = sorted(expected_values - actual_values)
+            unexpected = sorted(actual_values - expected_values)
+            raise ValueError(
+                f"{view} composite grain mismatch: "
+                f"missing {missing or 'none'}, "
+                f"unexpected {unexpected or 'none'}."
+            )
+
+
 def validate_profit_margin_contracts(
     connection: sqlite3.Connection,
 ) -> None:
@@ -265,6 +304,7 @@ def validate_database(connection: sqlite3.Connection) -> None:
 
     validate_export_grains(connection)
     validate_dimension_domains(connection)
+    validate_composite_grains(connection)
     validate_profit_margin_contracts(connection)
 
     row = connection.execute("SELECT * FROM v_project_kpis").fetchone()
@@ -409,7 +449,8 @@ def main() -> None:
             print(
                 "Validation passed: SQLite integrity, six required views, "
                 "six export column and grain contracts, seven dimension-domain "
-                "contracts, four profit-margin contracts, four aggregate reconciliations, "
+                "contracts, two composite-grain coverage contracts, four profit-margin "
+                "contracts, four aggregate reconciliations, "
                 "seven KPIs, and 58 unique loss records with reconciled "
                 "net sales and profit."
             )
