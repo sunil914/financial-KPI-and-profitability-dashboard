@@ -61,9 +61,9 @@ The row-level identities **Net Sales = Gross Sales − Discounts** and **Profit 
 
 ## 4. Calculated fields
 
-The exports already contain `profit_margin_pct`. Display it as a percentage value without applying an additional ×100 conversion. Never average group margins to create a total.
+The KPI, monthly, country, product and segment × discount-band exports store `profit_margin_pct` in percentage points: the KPI row contains `14.23`, not `0.1423`. Keep the raw field as a decimal number for reconciliation. If displaying it directly for a single export row, divide it by 100 before applying Tableau's Percentage format with two decimal places. Formatting the raw `14.23` as a percentage would display `1,423.00%`.
 
-If a view combines multiple rows from one aggregate source, calculate the weighted margin from its additive measures:
+For worksheet marks, tooltips or totals that combine rows from the same export, use the calculated field **Weighted Profit Margin** instead. Never sum or average `profit_margin_pct` to produce a total.
 
 ```tableau
 IF SUM([Net Sales]) = 0 THEN
@@ -73,7 +73,9 @@ ELSE
 END
 ```
 
-Format this result as a percentage with two decimal places.
+Format this result as a percentage with two decimal places. Use it for the KPI margin card, the profitability tooltips, and both colour and label in the matrix. Keep the loss-exception source out of project-total reconciliation because it includes only loss-making records.
+
+**Workbook check:** With all filters cleared, verify that the opening margin card shows **14.23%**. In a temporary worksheet using only `segment_discount_performance.csv`, remove Segment and Discount Band from the view so all 20 rows contribute to one mark. That weighted margin should also show **14.23%**. An unweighted average of the 20 exported margins is **27.03%**; this is a diagnostic, not a KPI.
 
 Create a real monthly date from the fields that actually exist in `monthly_performance.csv`:
 
@@ -147,8 +149,8 @@ Build this as a separate aligned panel under the net-sales trend. Separate panel
 - Rows: `Segment`
 - Columns: `Discount Band`
 - Marks: Square
-- Colour: `Profit Margin`
-- Label: `Profit Margin`
+- Colour: `Weighted Profit Margin`
+- Label: `Weighted Profit Margin`
 - Tooltip: Segment, Discount Band, Records, Net Sales, Profit and Profit Margin
 - Use a diverging palette centred at 0%.
 
@@ -228,6 +230,7 @@ Before publishing to Tableau Public:
 
 - [ ] Each worksheet uses the documented export and no exports are joined or unioned
 - [ ] Opening KPIs reconcile to the documented totals
+- [ ] Opening and unfiltered matrix margins both display 14.23% using the weighted calculation
 - [ ] Net Sales and Profit identities reconcile
 - [ ] Filters and actions affect only sources that contain the selected dimension
 - [ ] No control visually promises unsupported cross-source recalculation
