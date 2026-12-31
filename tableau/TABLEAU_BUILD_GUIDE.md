@@ -201,7 +201,19 @@ The six exports are independent aggregate sources, so a dimension may filter onl
 
 Use worksheet highlighting or navigation where a dimension is absent from another source. Do not configure a country selection to imply that it can recalculate the product export, or a segment selection to imply that it can recalculate the country export. A fully cross-filterable dashboard would require a separate validated row-level source and is outside the current six-export model.
 
-After configuring supported actions, clear every selection and repeat the opening reconciliation.
+### Country filter acceptance test
+
+With other filters cleared, select **Canada**. If a single dashboard control cannot target both exports without relating their tables, use separately labelled Country controls for the two sources and set each to Canada for this test. Keep the sources independent.
+
+| Worksheet | Expected for Canada |
+|---|---|
+| Country Performance | $24,887,654.89 net sales, $3,529,228.88 profit, 14.18% weighted margin |
+| Loss-Making Records | 10 records, $1,971,991.25 net sales, −$164,488.75 profit |
+
+These benchmarks come from the committed `v_country_performance` and `v_loss_exceptions` views rebuilt from the clean sample. The exception table covers only loss-making rows, so its totals must not be substituted for the country totals.
+
+- [ ] The five opening KPI cards, monthly trends, product ranking and segment × discount-band matrix do not recalculate when Canada is selected.
+- [ ] Clear the Country selections. The Country worksheet returns to all five countries, the exception table returns to 58 rows, and the opening KPI benchmarks still reconcile.
 
 ## 8. Formatting and accessibility
 
